@@ -1,0 +1,160 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+model User {
+  id        String   @id @default(uuid())
+  phone     String   @unique
+  name      String?
+  avatarUrl String?
+  roles     Role[]   @default([CUSTOMER])
+  fcmTokens String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  worker  Worker?
+  orders  Order[]   @relation("CustomerOrders")
+  jobPost JobPost[]
+}
+
+enum Role {
+  CUSTOMER
+  WORKER
+  JOB_SEEKER
+  ADMIN
+}
+
+model Worker {
+  id              String    @id @default(uuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id])
+  categoryId      String
+  category        Category  @relation(fields: [categoryId], references: [id])
+  bio             String?
+  photoUrl        String?
+  aadhaarUrl      String?
+  isOnline        Boolean   @default(false)
+  isSubscribed    Boolean   @default(false)
+  subscriptionEnd DateTime?
+  rating          Float     @default(0)
+  totalJobs       Int       @default(0)
+  serviceRadius   Int       @default(10)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  orders        Order[]        @relation("WorkerOrders")
+  subscriptions Subscription[]
+
+  @@index([categoryId])
+  @@index([isOnline, isSubscribed])
+}
+
+model Category {
+  id       String  @id @default(uuid())
+  name     String  @unique
+  slug     String  @unique
+  icon     String?
+  isActive Boolean @default(true)
+
+  workers  Worker[]
+  orders   Order[]
+  jobPosts JobPost[]
+
+  @@index([slug])
+}
+
+model Order {
+  id          String      @id @default(uuid())
+  customerId  String
+  customer    User        @relation("CustomerOrders", fields: [customerId], references: [id])
+  workerId    String?
+  worker      Worker?     @relation("WorkerOrders", fields: [workerId], references: [id])
+  categoryId  String
+  category    Category    @relation(fields: [categoryId], references: [id])
+  status      OrderStatus @default(REQUESTED)
+  address     String
+  lat         Float
+  lng         Float
+  description String?
+  totalAmount Float?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  events OrderEvent[]
+
+  @@index([customerId])
+  @@index([workerId])
+  @@index([status])
+}
+
+enum OrderStatus {
+  REQUESTED
+  ACCEPTED
+  EN_ROUTE
+  STARTED
+  COMPLETED
+  CANCELLED
+  FAILED
+}
+
+model OrderEvent {
+  id        String      @id @default(uuid())
+  orderId   String
+  order     Order       @relation(fields: [orderId], references: [id])
+  status    OrderStatus
+  note      String?
+  createdAt DateTime    @default(now())
+
+  @@index([orderId])
+}
+
+model Subscription {
+  id            String   @id @default(uuid())
+  workerId      String
+  worker        Worker   @relation(fields: [workerId], references: [id])
+  razorpaySubId String   @unique
+  status        String
+  startDate     DateTime
+  endDate       DateTime
+  amount        Float
+  createdAt     DateTime @default(now())
+
+  @@index([workerId])
+}
+
+// Phase 3 — Job Board
+model JobPost {
+  id          String   @id @default(uuid())
+  employerId  String
+  employer    User     @relation(fields: [employerId], references: [id])
+  categoryId  String
+  category    Category @relation(fields: [categoryId], references: [id])
+  title       String
+  description String
+  location    String
+  salary      Float?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([categoryId])
+  @@index([employerId])
+}
+
+model OtpLog {
+  id        String   @id @default(uuid())
+  phone     String
+  otp       String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([phone])
+}
